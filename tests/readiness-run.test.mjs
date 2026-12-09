@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import Ajv from 'ajv/dist/2020.js';
@@ -866,6 +866,9 @@ for (const scope of ['working-tree', 'branch-diff']) {
     writeBootstrapStarterKit({ rootDir, projectName: 'deleted-content', evidenceCheck: 'node -e "process.exit(0)"', force: true });
     mkdirSync(join(rootDir, 'src'), { recursive: true });
     writeFileSync(join(rootDir, 'src/removed.js'), 'BAD\n');
+    writeFileSync(join(rootDir, 'src/replaced.js'), 'BAD original entry\n');
+    mkdirSync(join(rootDir, 'src/structured'));
+    writeFileSync(join(rootDir, 'src/structured/index.js'), 'BAD child entry\n');
     writeFileSync(join(rootDir, 'src/live.js'), 'OK\n');
     const standardsPath = join(rootDir, '.veritas/repo-standards/default.repo-standards.json');
     const standards = { version: 1, name: 'deleted-content', rules: [
@@ -878,15 +881,25 @@ for (const scope of ['working-tree', 'branch-diff']) {
     ] };
     writeFileSync(standardsPath, JSON.stringify(standards));
     commitAll(rootDir, 'Add content policy and source files');
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: rootDir, encoding: 'utf8' }).trim();
     unlinkSync(join(rootDir, 'src/removed.js'));
+    unlinkSync(join(rootDir, 'src/replaced.js'));
+    mkdirSync(join(rootDir, 'src/replaced.js'));
+    writeFileSync(join(rootDir, 'src/replaced.js/index.js'), 'OK new entry\n');
+    unlinkSync(join(rootDir, 'src/structured/index.js'));
+    rmdirSync(join(rootDir, 'src/structured'));
+    writeFileSync(join(rootDir, 'src/structured'), 'OK replacement file\n');
     writeFileSync(join(rootDir, 'src/live.js'), 'OK changed\n');
-    if (scope === 'branch-diff') commitAll(rootDir, 'Delete obsolete source');
+    if (scope === 'branch-diff') commitAll(rootDir, 'Delete and replace obsolete source');
     const options = scope === 'branch-diff'
-      ? { changedFrom: 'HEAD~1', changedTo: 'HEAD' }
+      ? { changedFrom: base, changedTo: 'HEAD' }
       : { workingTree: true };
     const run = (runId) => runMergeReadiness({ rootDir, runId, force: true, ...options }, { rootDir }, [], { appendHistory: false });
     const result = await run('deleted-content');
     assert.ok(result.reportResult.record.files.includes('src/removed.js'));
+    assert.ok(result.reportResult.record.files.includes('src/replaced.js'));
+    assert.ok(result.reportResult.record.files.includes('src/replaced.js/index.js'));
+    assert.ok(result.reportResult.record.files.includes('src/structured/index.js'));
     for (const rule of standards.rules) {
       assert.equal(result.reportResult.record.policy_results.find((item) => item.rule_id === rule.id)?.passed, true, rule.id);
     }
@@ -896,10 +909,14 @@ for (const scope of ['working-tree', 'branch-diff']) {
     standards.rules.push({ id: 'keep-source', kind: 'required-artifacts', classification: 'hard-invariant', enforcementLevel: 'Require', message: 'Keep the required source.', match: { artifacts: ['src/removed.js'] } });
     writeFileSync(standardsPath, JSON.stringify(standards));
     writeFileSync(join(rootDir, 'src/live.js'), 'BAD\n');
+    writeFileSync(join(rootDir, 'src/replaced.js/index.js'), 'BAD new entry\n');
+    if (scope === 'branch-diff') commitAll(rootDir, 'Add forbidden content to surviving files');
     const rejected = await run('deleted-content-rejected');
     const policies = rejected.reportResult.record.policy_results;
     assert.equal(policies.find((item) => item.rule_id === 'keep-source')?.passed, false);
-    assert.equal(policies.find((item) => item.rule_id === 'forbidden-pattern')?.passed, false);
+    const forbiddenPattern = policies.find((item) => item.rule_id === 'forbidden-pattern');
+    assert.equal(forbiddenPattern?.passed, false);
+    assert.deepEqual(forbiddenPattern.findings.map(({ artifact }) => artifact), ['src/live.js', 'src/replaced.js/index.js']);
     assert.equal(rejected.currentStatus, 'fail');
   });
 }

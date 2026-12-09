@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import picomatch from 'picomatch';
@@ -52,8 +52,12 @@ export function matchedFilesForRule(rule, { rootDir, changedFiles = [], preEdit 
   return candidates
     .map((file) => normalizeRepoPath(file, rootDir))
     .filter((file) => matchesPatterns(file, patterns))
-    // Deleted paths remain in report and boundary scope, but have no current content to scan.
-    .filter((file) => !(preEdit || removedFiles.has(file)) || existsSync(resolve(rootDir, file)));
+    .filter((file) => {
+      const path = resolve(rootDir, file);
+      // A deleted path can now name a directory. Only a restored file has content to scan.
+      if (removedFiles.has(file)) return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+      return !preEdit || existsSync(path);
+    });
 }
 
 export function readRepoTextFile(rootDir, filePath) {

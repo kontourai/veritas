@@ -5,12 +5,13 @@ import { resolve, relative } from 'node:path';
 import { assertWithinDir } from '../paths.mjs';
 
 // Private execution guard: these digests may include secrets and never enter reports.
-export function captureSourceSnapshot(rootDir, timeoutMs, extraPaths = []) {
+export function captureSourceSnapshot(rootDir, timeoutMs, extraPaths = [], removedFiles = []) {
   const git = (...args) => execFileSync('git', args, {
     cwd: rootDir, encoding: 'utf8', windowsHide: true,
     timeout: timeoutMs ?? 30_000, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'],
   });
   const explicitPaths = new Set(extraPaths.map((path) => relative(rootDir, resolve(rootDir, path)).replaceAll('\\', '/')));
+  const removedPaths = new Set(removedFiles);
   const paths = [...new Set([...git('ls-files', '--cached', '--others', '--exclude-standard', '-z')
     .split('\0').filter(Boolean), ...explicitPaths])].sort();
   const entries = new Map();
@@ -19,7 +20,10 @@ export function captureSourceSnapshot(rootDir, timeoutMs, extraPaths = []) {
     const absolute = resolve(rootDir, path);
     let stat;
     try { stat = lstatSync(absolute); } catch (error) {
-      if (error.code === 'ENOENT') { entries.set(path, 'missing'); continue; }
+      if (error.code === 'ENOENT' || (error.code === 'ENOTDIR' && removedPaths.has(path))) {
+        entries.set(path, 'missing');
+        continue;
+      }
       throw error;
     }
     if (stat.isSymbolicLink()) {
@@ -27,14 +31,18 @@ export function captureSourceSnapshot(rootDir, timeoutMs, extraPaths = []) {
       continue;
     }
     assertWithinDir(absolute, rootDir, 'Source snapshot paths must stay inside the repository');
+    if (stat.isDirectory() && removedPaths.has(path)) {
+      entries.set(path, `directory:${stat.mode}`);
+      continue;
+    }
     if (!stat.isFile()) throw new Error(`Source snapshot cannot verify non-file input: ${path}`);
     entries.set(path, `${stat.mode}:${createHash('sha256').update(readFileSync(absolute)).digest('hex')}`);
   }
-  return { head: git('rev-parse', 'HEAD').trim(), index: git('ls-files', '--stage', '-z'), entries, extraPaths };
+  return { head: git('rev-parse', 'HEAD').trim(), index: git('ls-files', '--stage', '-z'), entries, extraPaths, removedFiles };
 }
 
 export function assertSourceSnapshotUnchanged(before, rootDir, timeoutMs) {
-  const after = captureSourceSnapshot(rootDir, timeoutMs, before.extraPaths);
+  const after = captureSourceSnapshot(rootDir, timeoutMs, before.extraPaths, before.removedFiles);
   const paths = new Set([...before.entries.keys(), ...after.entries.keys()]);
   const changed = [...paths].filter((path) => before.entries.get(path) !== after.entries.get(path));
   if (before.head !== after.head || before.index !== after.index || changed.length) {
