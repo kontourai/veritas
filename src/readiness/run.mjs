@@ -115,8 +115,12 @@ export async function runMergeReadiness(
     sourceRef: reportInputs.sourceRef,
   }));
   assertWorkflowDeadline(workflowDeadline, 'scope-resolution');
-  const sourceSnapshot = captureSourceSnapshot(rootDir, remainingWorkflowTimeout(workflowDeadline, 'source-snapshot'),
-    [...reportInputs.files, repoMapPath, repoStandardsPath, authoritySettingsPath].filter(Boolean));
+  const sourceSnapshot = captureSourceSnapshot(
+    rootDir,
+    remainingWorkflowTimeout(workflowDeadline, 'source-snapshot'),
+    [...reportInputs.files, repoMapPath, repoStandardsPath, authoritySettingsPath].filter(Boolean),
+    reportInputs.classificationScope?.removedFiles,
+  );
   const evidenceCheckPlan = resolveEvidenceCheckCommands({
     repoMapPath,
     repoStandardsPath,

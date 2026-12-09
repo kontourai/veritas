@@ -106,15 +106,18 @@ Readiness captures a private before/after snapshot of Git-visible tracked and
 untracked inputs plus explicit scope and governance configuration paths, file modes, symbolic-link targets, HEAD and index state.
 Changes during check execution invalidate the run before report generation with
 `VERITAS_SOURCE_CHANGED`. Generated `.kontourai/veritas/` output is excluded.
+When a directory replaces a Git-confirmed deleted file, the snapshot records the
+directory's mode and checks its Git-visible children individually. When a file
+replaces a parent directory, the snapshot records the deleted children as missing.
 The snapshot hashes never enter public reports: source/config files can contain
 secrets. A failed run requires finishing/restoring edits and rerunning checks.
 
 Checks should write generated output to ignored paths, not modify source while
 verifying it. This guard is not a sandbox or an immutable build environment. It
 does not detect transient changes restored between snapshots, changes inside
-ignored dependencies, or changes after the final snapshot. Gitlinks/non-file
-inputs fail rather than receiving an unsupported verification claim. Consumers
-must still compare evidence identity with the current change at admission.
+ignored dependencies, or changes after the final snapshot. Gitlinks and other
+unsupported input types fail verification. Consumers must still compare evidence
+identity with the current change at admission.
 
 ## Interoperability direction
 
