@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows semantic versioning for published package releases.
 
+## [1.12.4](https://github.com/kontourai/veritas/compare/v1.12.3...v1.12.4) (2026-12-09)
+
+
+### Fixes
+
+* **readiness:** handle deleted files replaced by directories ([#349](https://github.com/kontourai/veritas/issues/349)) ([e3449f1](https://github.com/kontourai/veritas/commit/e3449f15e95781dc96c4afaf6230ce2146384572))
+
 ## [1.12.3](https://github.com/kontourai/veritas/compare/v1.12.2...v1.12.3) (2026-11-28)
 
 
