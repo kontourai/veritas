@@ -139,7 +139,7 @@ function isGeneratedTopLevelDir(name) {
     GENERATED_TOP_LEVEL_PREFIXES.some((prefix) => name.startsWith(prefix));
 }
 
-function gitVisibleTopLevelDirs(rootDir) {
+function gitVisibleTopLevelEntries(rootDir) {
   if (!existsSync(resolve(rootDir, '.git'))) return null;
   try {
     const output = execFileSync(
@@ -159,9 +159,8 @@ function gitVisibleTopLevelDirs(rootDir) {
   }
 }
 
-function detectProductRoots(rootDir, classifiedRoots) {
+function detectProductRoots(rootDir, classifiedRoots, gitVisibleRoots) {
   const classified = new Set(classifiedRoots.map((root) => root.replace(/\/$/, '')));
-  const gitVisibleRoots = gitVisibleTopLevelDirs(rootDir);
   return readdirSync(rootDir, { withFileTypes: true })
     .filter((entry) =>
       entry.isDirectory() &&
@@ -355,7 +354,14 @@ export function inferBootstrapRepoInsights(rootDir) {
   const sourceRoots = detectSourceRoots(rootDir);
   const toolingRoots = detectToolingRoots(rootDir);
   const testRoots = detectTestRoots(rootDir);
-  const productRoots = detectProductRoots(rootDir, [...sourceRoots, ...toolingRoots, ...testRoots]);
+  const visible = gitVisibleTopLevelEntries(rootDir);
+  const productRoots = detectProductRoots(rootDir, [...sourceRoots, ...toolingRoots, ...testRoots], visible);
+  // Only suggest known literal inputs. Never collect arbitrary filenames or read their contents.
+  const rootInputs = [
+    'package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
+    'yarn.lock', 'bun.lock', 'bun.lockb', 'turbo.json', 'nx.json', 'tsconfig.json',
+    'corpus.json', 'CLAUDE.md', '.cursorrules', '.dockerignore', '.env.example',
+  ].filter(name => visible ? visible.has(name) : existsSync(resolve(rootDir, name)));
   const externalBoundaries = detectExternalBoundaries(rootDir, packageJson);
   const hasWorkflows = existsSync(resolve(rootDir, '.github/workflows'));
   const hasWorkspaceConfig =
@@ -437,6 +443,7 @@ export function inferBootstrapRepoInsights(rootDir) {
 
   return {
     repoKind,
+    rootInputs,
     sourceRoots,
     toolingRoots,
     testRoots,

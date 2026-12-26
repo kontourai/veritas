@@ -6567,6 +6567,30 @@ test('adaptive bootstrap inventories substantive workspace roots and merges only
   assert.equal(readFileSync(join(rootDir, '.gitignore'), 'utf8').match(/\.kontourai\//g)?.length, 1);
 });
 
+test('starter maps follow visible package inputs without collecting ignored or private files', (t) => {
+  const rootDir = tempDir(t, 'veritas-root-inputs-');
+  execGitFixture(['init', '-b', 'main'], { cwd: rootDir });
+  writeFileSync(join(rootDir, 'package.json'), '{}');
+  writeFileSync(join(rootDir, '.gitignore'), 'package-lock.json\n');
+  const inputs = ['pnpm-lock.yaml', 'pnpm-workspace.yaml', 'corpus.json', '.dockerignore', 'CLAUDE.md'];
+  for (const name of [...inputs, 'package-lock.json', '.env.local']) writeFileSync(join(rootDir, name), '');
+  execGitFixture(['add', 'pnpm-lock.yaml'], { cwd: rootDir });
+  const insights = inferBootstrapRepoInsights(rootDir);
+  assert.deepEqual([...insights.rootInputs].sort(), inputs.sort());
+  writeBootstrapStarterKit({ rootDir, projectName: 'Workspace' });
+  const map = readJsonFromAbsolute(join(rootDir, '.veritas/repo-map.json'));
+  const patterns = map.graph.nodes.find(node => node.id === 'governance.root-manifests').patterns;
+  for (const name of inputs) assert.ok(patterns.includes(name));
+  assert.ok(!patterns.includes('package-lock.json'));
+  assert.ok(!patterns.includes('.env.local'));
+});
+
+test('bootstrap preserves mixed package inputs outside Git', (t) => {
+  const rootDir = tempDir(t, 'veritas-mixed-inputs-');
+  for (const name of ['package-lock.json', 'yarn.lock']) writeFileSync(join(rootDir, name), '');
+  assert.deepEqual(inferBootstrapRepoInsights(rootDir).rootInputs, ['package-lock.json', 'yarn.lock']);
+});
+
 test('adaptive bootstrap excludes ignored and generated roots while retaining Git-visible product roots', (t) => {
   const rootDir = tempDir(t, 'veritas-workspace-git-inventory-');
   execGitFixture(['init', '-b', 'main'], { cwd: rootDir, encoding: 'utf8' });
