@@ -148,9 +148,11 @@ test('a linked worktree uses the list all worktrees of the clone share', (t) => 
   const rootDir = repoWithInstructions(t);
   const linked = join(tempDir(t, 'veritas-init-linked-'), 'linked');
   git(rootDir, 'worktree', 'add', '-q', '--detach', linked);
+  // Git may check the file out with other line endings here than the first worktree has.
+  const before = read(linked, '.gitignore');
   succeeds(linked, [...LOCAL, NO_NOTE]);
   assert.match(read(rootDir, '.git/info/exclude'), /^\/\.kontourai\/$/m);
-  assert.equal(read(linked, '.gitignore'), 'node_modules\n');
+  assert.equal(read(linked, '.gitignore'), before);
   assert.equal(ignored(linked, OUTPUT), true);
 });
 
@@ -249,12 +251,12 @@ test('outside a Git repository init writes no ignore entry', (t) => {
   assert.equal(existsSync(join(rootDir, '.git')), false);
 });
 
-test('a list that cannot be written stops setup before it starts, and a retry works', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
+test('a list that cannot be written stops setup before it starts, and a retry works', { skip: process.getuid?.() === 0 }, (t) => {
   const rootDir = initCommittedRepo(t, 'veritas-init-denied-');
   const list = join(rootDir, '.git/info/exclude');
   chmodSync(list, 0o444);
   try {
-    refuses(rootDir, LOCAL, /info\/exclude/);
+    refuses(rootDir, LOCAL, /info[\\/]exclude/);
   } finally {
     chmodSync(list, 0o644);
   }
