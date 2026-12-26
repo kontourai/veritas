@@ -119,6 +119,7 @@ export function writeBootstrapStarterKit({
   instructionTargets,
   template,
   force = false,
+  ignoreLocally = false,
 }) {
   const plan = buildBootstrapStarterKitPlan({
     rootDir,
@@ -153,7 +154,7 @@ export function writeBootstrapStarterKit({
   for (const [filePath, payload] of plan.textFiles) {
     writeFileSync(filePath, payload, 'utf8');
   }
-  const ignoreResult = mergeGeneratedOutputIgnores(rootDir);
+  const ignoreResult = mergeGeneratedOutputIgnores(rootDir, { locally: ignoreLocally });
 
   return {
     rootDir: plan.rootDir,

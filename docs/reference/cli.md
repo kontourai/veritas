@@ -154,6 +154,13 @@ The bootstrap logic infers:
 Generated runtime output stays under `.kontourai/`. `init` merges the exact `.kontourai/` ignore
 entry into `.gitignore` when needed; it does not add a `.surface/` or `.veritas/` ignore entry.
 
+Two flags of the direct `init` keep files people already have as they are:
+
+- `--ignore-locally` puts that entry into the clone's own `.git/info/exclude` instead of
+  `.gitignore`. Git never commits that file, so each clone needs its own entry.
+- `--no-agent-instructions` leaves `AGENTS.md`, `CLAUDE.md` and other instruction files alone.
+  `print governance-block` shows the text `init` would otherwise add to those that exist.
+
 Guided initialization splits setup into a reviewed artifact flow:
 
 - `--explore` inspects the repo and emits a recommendation JSON without writing starter files.
