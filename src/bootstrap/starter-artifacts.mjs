@@ -238,6 +238,7 @@ export function buildStarterRepoStandards({ projectName, instructionTargets = DE
     rules: [
       {
         id: 'required-veritas-artifacts',
+        title: 'Files for the checks',
         kind: 'required-artifacts',
         classification: 'hard-invariant',
         enforcementLevel: 'Require',
@@ -257,6 +258,7 @@ export function buildStarterRepoStandards({ projectName, instructionTargets = DE
       },
       {
         id: 'ai-instruction-files-synced',
+        title: 'Instructions for agents',
         kind: 'governance-block',
         classification: 'hard-invariant',
         enforcementLevel: 'Guide',
@@ -270,6 +272,7 @@ export function buildStarterRepoStandards({ projectName, instructionTargets = DE
       },
       {
         id: 'prefer-veritas-routed-delivery',
+        title: 'How work is checked',
         kind: 'required-artifacts',
         classification: 'promotable-policy',
         enforcementLevel: 'Observe',
