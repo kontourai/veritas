@@ -114,7 +114,7 @@ npx --no @kontourai/veritas -- --version
 Bootstraps starter Repo Standards and a Repo Map for a target repo.
 
 ```bash
-npx --no @kontourai/veritas init [--root <path>] [--project-name <name>] [--evidence-check <cmd>] [--template <name>] [--force] [--non-interactive]
+npx --no @kontourai/veritas init [--root <path>] [--project-name <name>] [--evidence-check <cmd>] [--template <name>] [--force] [--non-interactive] [--no-agent-instructions] [--ignore-locally]
 npx --no @kontourai/veritas init --explore [--root <path>] [--project-name <name>] [--evidence-check <cmd>] [--output .veritas/init-plans/<name>.json]
 npx --no @kontourai/veritas init --guided --answers <answers.json> [--root <path>] [--project-name <name>] [--output .veritas/init-plans/<name>.json]
 npx --no @kontourai/veritas init --apply --plan <path> [--root <path>] [--force]
@@ -156,11 +156,15 @@ entry into `.gitignore` when needed; it does not add a `.surface/` or `.veritas/
 
 Two flags of the direct `init` keep files people already have as they are:
 
-- `--ignore-locally` puts that entry into the clone's own `.git/info/exclude` instead of
-  `.gitignore`. Git never commits that file, so each clone needs its own entry. All worktrees
-  of a clone share the file. Outside a Git repository, `init` writes no ignore entry.
-- `--no-agent-instructions` leaves `AGENTS.md`, `CLAUDE.md` and other instruction files alone.
-  `print governance-block` shows the text `init` would otherwise add to those that exist.
+- `--ignore-locally` leaves `.gitignore` alone and adds an entry for this project's `.kontourai/`
+  to the clone's own `.git/info/exclude`. Git never commits that file, so each clone needs its own
+  entry. All worktrees of a clone share the file. Nothing is added where the output is ignored
+  already, or outside a Git repository. A rule such as `!.kontourai/` in `.gitignore` still wins:
+  `init` then prints a warning and reports `localIgnore.ignored: false`. In a bare or broken
+  repository, or when the file cannot be written, `init` stops before it writes anything.
+- `--no-agent-instructions` leaves `AGENTS.md`, `CLAUDE.md` and other instruction files alone, and
+  the starter standards don't ask for them, with a template too. `print governance-block` shows
+  the text `init` would otherwise add to those that exist.
 
 Guided initialization splits setup into a reviewed artifact flow:
 

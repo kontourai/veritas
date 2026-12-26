@@ -1,114 +1,228 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { cleanGitEnv, commitAll, execGitFixture, initCommittedRepo, parseCliJson, repoRootDir } from './helpers.mjs';
+import { cleanGitEnv, commitAll, execGitFixture, initCommittedRepo, parseCliJson, readJson, repoRootDir } from './helpers.mjs';
 import { tempDir } from './temp-dir.mjs';
 
 // `init` runs inside repositories that people already have. These choices leave the files they
 // share with others, and the instructions their agents follow, exactly as they are.
 
-const read = (rootDir, path) => readFileSync(join(rootDir, path), 'utf8');
+const LOCAL = ['init', '--non-interactive', '--ignore-locally'];
+const NO_NOTE = '--no-agent-instructions';
+const OUTPUT = '.kontourai/veritas/evidence/run.json';
 
-function veritas(rootDir, ...args) {
+const read = (rootDir, path) => readFileSync(join(rootDir, path), 'utf8');
+const git = (rootDir, ...args) => execGitFixture(args, { cwd: rootDir, encoding: 'utf8' });
+
+function veritas(rootDir, args, env = {}) {
   return spawnSync(process.execPath, [join(repoRootDir, 'bin/veritas.mjs'), ...args, '--root', rootDir], {
-    cwd: rootDir, encoding: 'utf8', env: cleanGitEnv(), windowsHide: true,
+    cwd: rootDir, encoding: 'utf8', env: { ...cleanGitEnv(), ...env }, windowsHide: true,
   });
 }
 
+function succeeds(rootDir, args, env) {
+  const result = veritas(rootDir, args, env);
+  assert.equal(result.status, 0, result.stderr);
+  return { ...result, output: parseCliJson(result.stdout) };
+}
+
+/** Refused, with none of the starter files written. */
+function refuses(rootDir, args, reason, env) {
+  const result = veritas(rootDir, args, env);
+  assert.notEqual(result.status, 0, 'the command must fail');
+  assert.match(result.stderr, reason);
+  assert.equal(existsSync(join(rootDir, '.veritas')), false);
+  assert.equal(existsSync(join(rootDir, 'veritas.claims.json')), false);
+}
+
+function ignored(rootDir, path) {
+  const result = spawnSync('git', ['check-ignore', '-q', '--no-index', '--', path], { cwd: rootDir, env: cleanGitEnv(), windowsHide: true });
+  assert.ok(result.status === 0 || result.status === 1, 'git could answer');
+  return result.status === 0;
+}
+
+const FILES = { 'AGENTS.md': '# Rules\nKeep it short.\n', 'CLAUDE.md': '@AGENTS.md\n', '.cursorrules': 'Short.\n', '.github/copilot-instructions.md': 'Short.\n' };
+
 function repoWithInstructions(t) {
   const rootDir = initCommittedRepo(t, 'veritas-init-choices-');
-  writeFileSync(join(rootDir, 'AGENTS.md'), '# Rules\nKeep it short.\n');
-  writeFileSync(join(rootDir, 'CLAUDE.md'), '@AGENTS.md\n');
+  mkdirSync(join(rootDir, '.github'));
+  for (const [path, text] of Object.entries(FILES)) writeFileSync(join(rootDir, path), text);
   commitAll(rootDir, 'instructions');
   return rootDir;
 }
 
-const status = (rootDir) =>
-  execGitFixture(['status', '--porcelain', '--untracked-files=all'], { cwd: rootDir, encoding: 'utf8' })
-    .split('\n').filter(Boolean).map((line) => line.slice(3));
+const changed = (rootDir) =>
+  git(rootDir, 'status', '--porcelain', '--untracked-files=all').split('\n').filter(Boolean).map((line) => line.slice(3));
 
-test('init leaves instructions and .gitignore alone when asked, and still hides its output', (t) => {
+function governanceTargets(rootDir) {
+  const standards = JSON.parse(read(rootDir, '.veritas/repo-standards/default.repo-standards.json'));
+  const rules = standards.rules.filter(({ kind }) => kind === 'governance-block');
+  assert.equal(rules.length, 1);
+  return rules[0].match['governance-block'];
+}
+
+function instructionResult(rootDir) {
+  const { stdout } = veritas(rootDir, ['readiness', '--working-tree', '--skip-evidence-check', '--format', 'json']);
+  const record = JSON.parse(read(rootDir, parseCliJson(stdout).reportArtifactPath));
+  const results = record.policy_results.filter(({ rule_id: id }) => id === 'ai-instruction-files-synced');
+  assert.equal(results.length, 1, 'the rule was evaluated');
+  return results[0];
+}
+
+test('both choices leave every shared file as it is, and hide the output', (t) => {
   const rootDir = repoWithInstructions(t);
-  const ignored = existsSync(join(rootDir, '.gitignore')) ? read(rootDir, '.gitignore') : null;
-  const result = veritas(rootDir, 'init', '--non-interactive', '--no-agent-instructions', '--ignore-locally');
-  assert.equal(result.status, 0, result.stderr);
+  const { output } = succeeds(rootDir, [...LOCAL, NO_NOTE]);
+  for (const [path, text] of Object.entries(FILES)) assert.equal(read(rootDir, path), text);
+  assert.equal(read(rootDir, '.gitignore'), 'node_modules\n');
+  assert.match(read(rootDir, '.git/info/exclude'), /^\/\.kontourai\/$/m);
+  assert.equal(output.localIgnore.ignored, true);
 
-  assert.equal(read(rootDir, 'AGENTS.md'), '# Rules\nKeep it short.\n');
-  assert.equal(read(rootDir, 'CLAUDE.md'), '@AGENTS.md\n');
-  assert.equal(existsSync(join(rootDir, '.gitignore')) ? read(rootDir, '.gitignore') : null, ignored);
-  assert.match(read(rootDir, '.git/info/exclude'), /^\.kontourai\/$/m);
-
-  writeFileSync(join(rootDir, '.kontourai/veritas/evidence/run.json'), '{}');
-  const changed = status(rootDir);
-  assert.ok(changed.length > 0);
-  assert.deepEqual(changed.filter((path) => !path.startsWith('.veritas/') && path !== 'veritas.claims.json'), []);
-  assert.deepEqual(JSON.parse(read(rootDir, '.veritas/repo-map.json')).activation.aiInstructionFiles, []);
+  writeFileSync(join(rootDir, OUTPUT), '{}');
+  const paths = changed(rootDir);
+  assert.ok(paths.includes('veritas.claims.json'));
+  assert.deepEqual(paths.filter((path) => !path.startsWith('.veritas/') && path !== 'veritas.claims.json'), []);
 });
 
-test('a repository without instructions for agents is not failed for that', (t) => {
+test('without the choices, init does what it always did', (t) => {
   const rootDir = repoWithInstructions(t);
-  assert.equal(veritas(rootDir, 'init', '--non-interactive', '--no-agent-instructions', '--ignore-locally').status, 0);
-  const readiness = veritas(rootDir, 'readiness', '--working-tree', '--skip-evidence-check', '--format', 'json');
-  const { reportArtifactPath } = parseCliJson(readiness.stdout);
-  const record = JSON.parse(read(rootDir, reportArtifactPath));
-  const failed = record.policy_results.filter(({ passed }) => passed === false).map(({ rule_id: id }) => id);
-  assert.deepEqual(failed.filter((id) => /instruction|governance-block/.test(id)), []);
-});
-
-test('the local entry is written once, and not at all where .gitignore already has it', (t) => {
-  const twice = repoWithInstructions(t);
-  veritas(twice, 'init', '--non-interactive', '--ignore-locally');
-  veritas(twice, 'init', '--non-interactive', '--ignore-locally', '--force');
-  assert.equal(read(twice, '.git/info/exclude').match(/^\.kontourai\/$/gm).length, 1);
-
-  const shared = repoWithInstructions(t);
-  writeFileSync(join(shared, '.gitignore'), '.kontourai/\n');
-  veritas(shared, 'init', '--non-interactive', '--ignore-locally');
-  assert.doesNotMatch(read(shared, '.git/info/exclude'), /kontourai/);
-});
-
-test('a second run without --force is refused and changes nothing', (t) => {
-  const rootDir = repoWithInstructions(t);
-  const choices = ['init', '--non-interactive', '--no-agent-instructions', '--ignore-locally'];
-  assert.equal(veritas(rootDir, ...choices).status, 0);
-  writeFileSync(join(rootDir, '.veritas/README.md'), 'Ours now.\n');
   const exclude = read(rootDir, '.git/info/exclude');
-  const again = veritas(rootDir, ...choices);
-  assert.notEqual(again.status, 0);
-  assert.match(again.stderr, /Refusing to overwrite existing file/);
-  assert.equal(read(rootDir, '.veritas/README.md'), 'Ours now.\n');
+  const { output } = succeeds(rootDir, ['init', '--non-interactive']);
+  assert.equal(read(rootDir, '.gitignore'), 'node_modules\n\n.kontourai/\n');
   assert.equal(read(rootDir, '.git/info/exclude'), exclude);
-  assert.equal(read(rootDir, 'AGENTS.md'), '# Rules\nKeep it short.\n');
+  assert.match(read(rootDir, 'AGENTS.md'), /veritas:governance-block:start/);
+  assert.deepEqual(output.generatedOutputIgnores, ['.kontourai/']);
+  assert.equal('localIgnore' in output, false);
+});
+
+for (const template of [null, 'nextjs-typescript', 'python-fastapi', 'monorepo-pnpm']) {
+  test(`no instructions for agents are demanded afterwards (${template ?? 'no'} template)`, (t) => {
+    const rootDir = initCommittedRepo(t, 'veritas-init-no-note-');
+    succeeds(rootDir, ['init', '--non-interactive', NO_NOTE, ...(template ? ['--template', template] : [])]);
+    assert.deepEqual(governanceTargets(rootDir), []);
+    assert.equal(instructionResult(rootDir).passed, true);
+    assert.equal(existsSync(join(rootDir, 'AGENTS.md')), false);
+    assert.equal(existsSync(join(rootDir, 'CLAUDE.md')), false);
+  });
+}
+
+test('a template without the choice is written as shipped', (t) => {
+  const rootDir = initCommittedRepo(t, 'veritas-init-template-');
+  succeeds(rootDir, ['init', '--non-interactive', '--template', 'nextjs-typescript']);
+  assert.deepEqual(
+    JSON.parse(read(rootDir, '.veritas/repo-standards/default.repo-standards.json')),
+    readJson('../examples/repo-standards/nextjs-typescript.repo-standards.json'),
+  );
+});
+
+test('a project inside a larger repository hides only its own output', (t) => {
+  const rootDir = initCommittedRepo(t, 'veritas-init-nested-');
+  const project = 'packages/a [new] #1';
+  for (const path of [project, 'packages/b', 'other/packages/b']) mkdirSync(join(rootDir, path), { recursive: true });
+  // The root's own entry says nothing about the project below it.
+  writeFileSync(join(rootDir, '.git/info/exclude'), '/.kontourai/\n');
+  succeeds(join(rootDir, project), LOCAL);
+  assert.equal(ignored(rootDir, `${project}/${OUTPUT}`), true);
+  for (const path of ['packages/b', 'other/packages/b']) assert.equal(ignored(rootDir, `${path}/${OUTPUT}`), false);
+});
+
+test('Git variables that name another repository are not followed', (t) => {
+  const mine = initCommittedRepo(t, 'veritas-init-mine-');
+  const other = initCommittedRepo(t, 'veritas-init-other-');
+  const before = read(other, '.git/info/exclude');
+  succeeds(mine, LOCAL, { GIT_DIR: join(other, '.git'), GIT_WORK_TREE: other });
+  assert.equal(read(other, '.git/info/exclude'), before);
+  assert.match(read(mine, '.git/info/exclude'), /^\/\.kontourai\/$/m);
 });
 
 test('a linked worktree uses the list all worktrees of the clone share', (t) => {
   const rootDir = repoWithInstructions(t);
   const linked = join(tempDir(t, 'veritas-init-linked-'), 'linked');
-  execGitFixture(['worktree', 'add', '-q', '--detach', linked], { cwd: rootDir });
-  const result = veritas(linked, 'init', '--non-interactive', '--no-agent-instructions', '--ignore-locally');
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(read(rootDir, '.git/info/exclude'), /^\.kontourai\/$/m);
-  assert.deepEqual(status(linked).filter((path) => path === '.gitignore'), []);
-  writeFileSync(join(linked, '.kontourai/veritas/evidence/run.json'), '{}');
-  assert.deepEqual(status(linked).filter((path) => path.startsWith('.kontourai')), []);
+  git(rootDir, 'worktree', 'add', '-q', '--detach', linked);
+  succeeds(linked, [...LOCAL, NO_NOTE]);
+  assert.match(read(rootDir, '.git/info/exclude'), /^\/\.kontourai\/$/m);
+  assert.equal(read(linked, '.gitignore'), 'node_modules\n');
+  assert.equal(ignored(linked, OUTPUT), true);
 });
 
-test('outside a Git repository init writes no ignore file at all', (t) => {
+test('a bare or broken repository is refused before anything is written', (t) => {
+  const bare = tempDir(t, 'veritas-init-bare-');
+  git(bare, 'init', '-q', '--bare', '.');
+  refuses(bare, LOCAL, /working tree/);
+  const broken = tempDir(t, 'veritas-init-broken-');
+  writeFileSync(join(broken, '.git'), `gitdir: ${join(broken, 'gone')}\n`);
+  refuses(broken, LOCAL, /--ignore-locally/);
+});
+
+test('outside a Git repository init writes no ignore entry', (t) => {
   const rootDir = tempDir(t, 'veritas-init-no-git-');
   writeFileSync(join(rootDir, 'package.json'), '{}');
-  const result = veritas(rootDir, 'init', '--non-interactive', '--ignore-locally');
-  assert.equal(result.status, 0, result.stderr);
+  const { output } = succeeds(rootDir, LOCAL);
+  assert.equal(output.localIgnore, null);
   assert.equal(existsSync(join(rootDir, '.gitignore')), false);
   assert.equal(existsSync(join(rootDir, '.git')), false);
 });
 
+test('a list that cannot be written stops setup before it starts, and a retry works', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
+  const rootDir = initCommittedRepo(t, 'veritas-init-denied-');
+  const list = join(rootDir, '.git/info/exclude');
+  chmodSync(list, 0o444);
+  try {
+    refuses(rootDir, LOCAL, /info\/exclude/);
+  } finally {
+    chmodSync(list, 0o644);
+  }
+  succeeds(rootDir, LOCAL);
+});
+
+test('a second run is refused without --force, and never adds the entry twice', (t) => {
+  const rootDir = initCommittedRepo(t, 'veritas-init-twice-');
+  succeeds(rootDir, LOCAL);
+  const list = read(rootDir, '.git/info/exclude');
+  assert.match(list, /^\/\.kontourai\/$/m);
+  writeFileSync(join(rootDir, '.veritas/README.md'), 'Ours now.\n');
+  const again = veritas(rootDir, LOCAL);
+  assert.notEqual(again.status, 0);
+  assert.match(again.stderr, /Refusing to overwrite existing file/);
+  assert.equal(read(rootDir, '.veritas/README.md'), 'Ours now.\n');
+  succeeds(rootDir, [...LOCAL, '--force']);
+  assert.equal(read(rootDir, '.git/info/exclude'), list);
+});
+
+for (const entry of ['.kontourai/', '.kontourai', '/.kontourai/', '**/.kontourai/']) {
+  test(`nothing is added where .gitignore already has ${entry}`, (t) => {
+    const rootDir = initCommittedRepo(t, 'veritas-init-shared-');
+    writeFileSync(join(rootDir, '.gitignore'), `${entry}\n`);
+    const before = read(rootDir, '.git/info/exclude');
+    const { output } = succeeds(rootDir, LOCAL);
+    assert.equal(read(rootDir, '.git/info/exclude'), before);
+    assert.equal(output.localIgnore.ignored, true);
+  });
+}
+
+test('what the list already holds stays byte for byte', (t) => {
+  for (const [before, added] of [['mine\r\nours', '\r\n/.kontourai/\r\n'], ['mine\nours\n', '/.kontourai/\n'], ['', '/.kontourai/\n']]) {
+    const rootDir = initCommittedRepo(t, 'veritas-init-bytes-');
+    writeFileSync(join(rootDir, '.git/info/exclude'), before);
+    succeeds(rootDir, LOCAL);
+    assert.equal(read(rootDir, '.git/info/exclude'), before + added);
+    assert.equal(ignored(rootDir, OUTPUT), true);
+  }
+});
+
+test('init says so when a rule in .gitignore keeps the output visible', (t) => {
+  const rootDir = initCommittedRepo(t, 'veritas-init-negated-');
+  writeFileSync(join(rootDir, '.gitignore'), '!.kontourai/\n');
+  const first = succeeds(rootDir, LOCAL);
+  assert.equal(first.output.localIgnore.ignored, false);
+  assert.match(first.stderr, /Warning: .*\.gitignore/);
+  succeeds(rootDir, [...LOCAL, '--force']);
+  assert.equal(read(rootDir, '.git/info/exclude').match(/^\/\.kontourai\/$/gm).length, 1);
+});
+
 test('the choices are refused where a reviewed plan already decides them', (t) => {
-  const rootDir = repoWithInstructions(t);
-  const result = veritas(rootDir, 'init', '--explore', '--no-agent-instructions');
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /only supported on the direct init path/);
-  assert.equal(existsSync(join(rootDir, '.veritas')), false);
+  for (const choice of [NO_NOTE, '--ignore-locally'])
+    refuses(repoWithInstructions(t), ['init', '--explore', choice], /only supported on the direct init path/);
 });

@@ -1267,7 +1267,7 @@
         "title": {
           "type": "string",
           "minLength": 1,
-          "description": "A short name for people: two to four words that name the thing, not the result."
+          "description": "A short name for people, for tools that show the requirement."
         },
         "classification": {
           "type": "string"

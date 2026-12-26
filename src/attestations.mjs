@@ -728,7 +728,6 @@ export function buildAttestationPolicyResult(status) {
     const nonRegularField = (field) => status.protectedStandards?.hashes?.[field] === null;
     return {
       rule_id: 'policy-changes-require-attestation',
-      title: 'Approval of the rules',
       classification: 'hard-invariant',
       enforcementLevel: 'Require',
       message: 'Protected standards changes require a fresh attestation.',
@@ -758,7 +757,6 @@ export function buildAttestationPolicyResult(status) {
   if (status.state === 'pending' || status.state === 'missing') {
     return {
       rule_id: 'policy-changes-require-attestation',
-      title: 'Approval of the rules',
       classification: 'hard-invariant',
       enforcementLevel: 'Guide',
       message: 'No attestation has activated the protected standards yet.',
@@ -778,7 +776,6 @@ export function buildAttestationPolicyResult(status) {
   if (status.validityWindowError) {
     return {
       rule_id: 'policy-changes-require-attestation',
-      title: 'Approval of the rules',
       classification: 'hard-invariant',
       enforcementLevel: 'Require',
       message: 'Protected standards require an attestation whose validity window has not expired.',
@@ -801,7 +798,6 @@ export function buildAttestationPolicyResult(status) {
     // standards yet, whereas here an approval existed and has run out.
     return {
       rule_id: 'policy-changes-require-attestation',
-      title: 'Approval of the rules',
       classification: 'hard-invariant',
       enforcementLevel: 'Require',
       message: 'Protected standards require an attestation whose validity window has not expired.',
@@ -824,7 +820,6 @@ export function buildAttestationPolicyResult(status) {
     : '';
   return {
     rule_id: 'policy-changes-require-attestation',
-    title: 'Approval of the rules',
     classification: 'hard-invariant',
     enforcementLevel: 'Require',
     message: 'Protected standards changes require a fresh attestation.',

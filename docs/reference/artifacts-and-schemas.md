@@ -149,7 +149,7 @@ Offline approval records live under `.veritas/authority/approval-records/` and a
 
 Defined by [schemas/veritas-repo-standards.schema.json](../../schemas/veritas-repo-standards.schema.json).
 
-A Requirement can carry a `title`: two to four words that name the thing for people, not the result, for example "Changelog". The record repeats it in `policy_results[].title`. Tools that show checks use it instead of the id; without one they fall back to the message.
+A Requirement can carry an optional `title`, a short display name such as "Release notes". Evaluation repeats it in `policy_results[].title`; Veritas itself doesn't display it. `init` writes no titles. Veritas 1.12.5 and older refuse standards that contain one, so add titles only when everybody who reads the standards has a newer version.
 
 Each Requirement carries a canonical `enforcementLevel` (the Enforcement Level from CONTEXT.md): `"Observe"` records evidence only, `"Guide"` adds just-in-time agent-facing correction without blocking merge readiness, and `"Require"` must be satisfied before merge readiness is complete. A derived `enforcement` flag (`"deny"` or `"advisory"`) controls only the runtime PreToolUse hard gate: it is not authored, and defaults from classification (`hard-invariant` → `deny`, otherwise `advisory`). Deny requirements are eligible for PreToolUse blocking in supported runtime integrations; advisory requirements remain generated evidence feedback. The content evidence checks (`forbidden-pattern`, `required-pattern`, `header-required`, `vocabulary-consistency`) emit findings as readiness evidence; they are governed Requirements, not a generic-lint surface.
 
