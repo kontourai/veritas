@@ -113,7 +113,7 @@
     }
   },
   "devDependencies": {
-    "@kontourai/survey": "9.0.0",
+    "@kontourai/survey": "9.2.1",
     "oxlint": "1.93.0"
   }
 }
