@@ -157,7 +157,8 @@ entry into `.gitignore` when needed; it does not add a `.surface/` or `.veritas/
 Two flags of the direct `init` keep files people already have as they are:
 
 - `--ignore-locally` puts that entry into the clone's own `.git/info/exclude` instead of
-  `.gitignore`. Git never commits that file, so each clone needs its own entry.
+  `.gitignore`. Git never commits that file, so each clone needs its own entry. All worktrees
+  of a clone share the file. Outside a Git repository, `init` writes no ignore entry.
 - `--no-agent-instructions` leaves `AGENTS.md`, `CLAUDE.md` and other instruction files alone.
   `print governance-block` shows the text `init` would otherwise add to those that exist.
 

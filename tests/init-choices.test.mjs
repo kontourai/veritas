@@ -70,6 +70,32 @@ test('the local entry is written once, and not at all where .gitignore already h
   assert.doesNotMatch(read(shared, '.git/info/exclude'), /kontourai/);
 });
 
+test('a second run without --force is refused and changes nothing', (t) => {
+  const rootDir = repoWithInstructions(t);
+  const choices = ['init', '--non-interactive', '--no-agent-instructions', '--ignore-locally'];
+  assert.equal(veritas(rootDir, ...choices).status, 0);
+  writeFileSync(join(rootDir, '.veritas/README.md'), 'Ours now.\n');
+  const exclude = read(rootDir, '.git/info/exclude');
+  const again = veritas(rootDir, ...choices);
+  assert.notEqual(again.status, 0);
+  assert.match(again.stderr, /Refusing to overwrite existing file/);
+  assert.equal(read(rootDir, '.veritas/README.md'), 'Ours now.\n');
+  assert.equal(read(rootDir, '.git/info/exclude'), exclude);
+  assert.equal(read(rootDir, 'AGENTS.md'), '# Rules\nKeep it short.\n');
+});
+
+test('a linked worktree uses the list all worktrees of the clone share', (t) => {
+  const rootDir = repoWithInstructions(t);
+  const linked = join(tempDir(t, 'veritas-init-linked-'), 'linked');
+  execGitFixture(['worktree', 'add', '-q', '--detach', linked], { cwd: rootDir });
+  const result = veritas(linked, 'init', '--non-interactive', '--no-agent-instructions', '--ignore-locally');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(read(rootDir, '.git/info/exclude'), /^\.kontourai\/$/m);
+  assert.deepEqual(status(linked).filter((path) => path === '.gitignore'), []);
+  writeFileSync(join(linked, '.kontourai/veritas/evidence/run.json'), '{}');
+  assert.deepEqual(status(linked).filter((path) => path.startsWith('.kontourai')), []);
+});
+
 test('outside a Git repository init writes no ignore file at all', (t) => {
   const rootDir = tempDir(t, 'veritas-init-no-git-');
   writeFileSync(join(rootDir, 'package.json'), '{}');
