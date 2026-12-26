@@ -29,6 +29,8 @@ leaves the manifest and lockfile untouched.
 
 When package scripts or existing guidance paths are detected, the recommendation may include implementation fields such as `existing_verification` and `recommended_evidence_inventory`. Treat those as review queues for evidence checks and readiness coverage, not as applied standards.
 
+Inspect the proposed root manifests. New maps include detected npm, pnpm, Yarn and Bun lockfiles, workspace configuration and selected root inputs such as `corpus.json` and `.dockerignore`. Discovery uses tracked and non-ignored names in Git and checks known paths elsewhere. Mixed lockfiles remain visible for review. This inventory does not choose a package manager, change the evidence command or rewrite an existing protected node. Check framework entry points and provider-specific configuration separately before attesting.
+
 ## 2. Classify Existing Checks
 
 For each existing check or check item, record:

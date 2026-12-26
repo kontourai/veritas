@@ -36,7 +36,7 @@ export function buildAdaptiveNodes(repoInsights) {
       id: 'governance.root-manifests',
       kind: 'protected-area',
       label: 'root manifests',
-      patterns: ['package.json', 'package-lock.json', 'README.md', '.gitignore', 'AGENTS.md'],
+      patterns: ['package.json', ...(repoInsights.rootInputs ?? ['package-lock.json']), 'README.md', '.gitignore', 'AGENTS.md'],
     },
   ];
 

@@ -26,6 +26,9 @@ and produces evidence-backed readiness state. The repo-installed **product surfa
 shipped — init scaffold, hook setup, standards authoring, just-in-time agent guidance — is owned by
 this repository's root-installable **Veritas Governance Kit** (`kit.json`), which wraps the engine via
 CLI + artifacts and reimplements no evaluation; see the [Engine / Surface Seam](engine-surface-seam.md).
+
+During bootstrap, discovery supplies the starter map with known root inputs from the same Git inventory used for product directories. This lets the review plan and fresh scaffold classify visible lockfiles, workspace manifests and tool configuration consistently. These paths describe work areas. Evidence selection still follows the repository's declared commands and routes.
+
 Surface is the portable transparency projection. Flow, Flow Agents, and Builder Kit consume
 readiness or trust state as inputs; they do not own Veritas evaluation semantics.
 
