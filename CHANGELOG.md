@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows semantic versioning for published package releases.
 
+## [1.13.0](https://github.com/kontourai/veritas/compare/v1.12.5...v1.13.0) (2026-12-26)
+
+
+### Features
+
+* **init:** leave shared files alone when asked, and let a rule carry a title ([#355](https://github.com/kontourai/veritas/issues/355)) ([958fc16](https://github.com/kontourai/veritas/commit/958fc165fb69e8172e752f8e5d463de26e643f77))
+
 ## [1.12.5](https://github.com/kontourai/veritas/compare/v1.12.4...v1.12.5) (2026-12-26)
 
 
