@@ -22,6 +22,7 @@ import {
   validateInstructionTargetPaths,
 } from './bootstrap/guidance.mjs';
 import { mergeGeneratedOutputIgnores } from './bootstrap/generated-output-ignore.mjs';
+import { ignoreOutputLocally } from './bootstrap/local-ignore.mjs';
 import { veritasArtifactPath } from './paths.mjs';
 
 export {
@@ -34,6 +35,16 @@ export {
   buildSuggestedPackageScripts,
   slugifyProjectName,
 };
+
+/** A template asks for the default instruction files, which a project may have chosen to leave alone. */
+function withoutInstructionTargets(repoStandards) {
+  return {
+    ...repoStandards,
+    rules: repoStandards.rules.map((rule) =>
+      rule.kind === 'governance-block' ? { ...rule, match: { ...rule.match, 'governance-block': [] } } : rule,
+    ),
+  };
+}
 
 export function buildBootstrapStarterKitPlan({
   rootDir,
@@ -57,9 +68,13 @@ export function buildBootstrapStarterKitPlan({
   const requiredInstructionFiles = selectedInstructionTargets.map((target) => resolve(rootDir, target.path));
   const starterRepoMap = buildStarterRepoMap({ projectName, evidenceCheck: resolvedEvidenceCheck, repoInsights, instructionTargets: selectedInstructionTargets });
   const governanceBlock = buildGovernanceBlock();
+  const templateStandards = loadStarterRepoStandards(template);
+  const chosenStandards = templateStandards && instructionTargets?.length === 0
+    ? withoutInstructionTargets(templateStandards)
+    : templateStandards;
   const files = [
     [repoMapPath, starterRepoMap],
-    [repoStandardsPath, loadStarterRepoStandards(template) ?? buildStarterRepoStandards({ projectName, instructionTargets: selectedInstructionTargets })],
+    [repoStandardsPath, chosenStandards ?? buildStarterRepoStandards({ projectName, instructionTargets: selectedInstructionTargets })],
     [authoritySettingsPath, buildStarterAuthoritySettings({ projectName, evidenceCheck: resolvedEvidenceCheck })],
     [claimStorePath, {
       schemaVersion: 1,
@@ -119,6 +134,7 @@ export function writeBootstrapStarterKit({
   instructionTargets,
   template,
   force = false,
+  ignoreLocally = false,
 }) {
   const plan = buildBootstrapStarterKitPlan({
     rootDir,
@@ -145,6 +161,9 @@ export function writeBootstrapStarterKit({
     }
   }
 
+  // Before the first file: when the entry cannot be written, setup has not started yet.
+  const localIgnore = ignoreLocally ? ignoreOutputLocally(rootDir) : undefined;
+
   for (const directory of plan.directories) mkdirSync(directory, { recursive: true });
 
   for (const [filePath, payload] of plan.files) {
@@ -153,7 +172,7 @@ export function writeBootstrapStarterKit({
   for (const [filePath, payload] of plan.textFiles) {
     writeFileSync(filePath, payload, 'utf8');
   }
-  const ignoreResult = mergeGeneratedOutputIgnores(rootDir);
+  const ignoreResult = ignoreLocally ? { changed: false, addedEntries: [] } : mergeGeneratedOutputIgnores(rootDir);
 
   return {
     rootDir: plan.rootDir,
@@ -167,5 +186,6 @@ export function writeBootstrapStarterKit({
       ...(ignoreResult.changed ? [ignoreResult.path] : []),
     ],
     generatedOutputIgnores: ignoreResult.addedEntries,
+    ...(ignoreLocally ? { localIgnore } : {}),
   };
 }

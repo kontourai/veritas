@@ -29,6 +29,10 @@ CLI + artifacts and reimplements no evaluation; see the [Engine / Surface Seam](
 
 During bootstrap, discovery supplies the starter map with known root inputs from the same Git inventory used for product directories. This lets the review plan and fresh scaffold classify visible lockfiles, workspace manifests and tool configuration consistently. These paths describe work areas. Evidence selection still follows the repository's declared commands and routes.
 
+Discovery and `--ignore-locally` ask Git about the project itself: they drop variables such as `GIT_DIR` that a hook or wrapper sets for another repository. `--ignore-locally` settles where its entry belongs, and writes it, before the first starter file. When that fails, setup has not begun and can be retried. `src/bootstrap/local-ignore.mjs` owns that decision; the default `.gitignore` entry stays with `src/bootstrap/generated-output-ignore.mjs`.
+
+Evaluation copies a requirement's optional `title` into its result only when it is a name. It never supplies one, so standards and evidence without titles read the same in older versions.
+
 Surface is the portable transparency projection. Flow, Flow Agents, and Builder Kit consume
 readiness or trust state as inputs; they do not own Veritas evaluation semantics.
 

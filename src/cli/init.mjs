@@ -57,6 +57,10 @@ export function runInitCli(argv = process.argv.slice(2), defaults = {}) {
     throw new Error('veritas init --template is only supported on the direct init path');
   }
 
+  if ((options.noAgentInstructions || options.ignoreLocally) && (options.explore || options.guided || options.apply)) {
+    throw new Error('veritas init --no-agent-instructions and --ignore-locally are only supported on the direct init path');
+  }
+
   if (options.explore || options.guided) {
     const answers = options.answersPath ? loadJson(resolve(rootDir, options.answersPath), 'init answers') : undefined;
     const recommendation = buildInitRecommendation({
@@ -106,7 +110,12 @@ export function runInitCli(argv = process.argv.slice(2), defaults = {}) {
     evidenceCheck: options.evidenceCheck ?? defaults.evidenceCheck,
     template: options.template,
     force: options.force ?? false,
+    ignoreLocally: options.ignoreLocally ?? false,
+    ...(options.noAgentInstructions ? { instructionTargets: [] } : {}),
   });
+  if (result.localIgnore?.ignored === false) {
+    process.stderr.write('Warning: Git still shows .kontourai/. Generated output can be committed.\n');
+  }
   if (options.nonInteractive) {
     result.attestation = writePendingAttestationMarker(rootDir, {
       reason: 'veritas init ran in non-interactive mode.',

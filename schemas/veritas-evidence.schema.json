@@ -1264,6 +1264,11 @@
         "rule_id": {
           "type": "string"
         },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A short name for people, for tools that show the requirement."
+        },
         "classification": {
           "type": "string"
         },

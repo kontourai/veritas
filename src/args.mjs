@@ -156,6 +156,8 @@ export function parseInitArgs(argv) {
       '--template': { type: 'string', key: 'template' },
       '--force': { type: 'flag', key: 'force' },
       '--non-interactive': { type: 'flag', key: 'nonInteractive' },
+      '--no-agent-instructions': { type: 'flag', key: 'noAgentInstructions' },
+      '--ignore-locally': { type: 'flag', key: 'ignoreLocally' },
       '--explore': { type: 'flag', key: 'explore' },
       '--guided': { type: 'flag', key: 'guided' },
       '--apply': { type: 'flag', key: 'apply' },

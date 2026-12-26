@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { loadJson } from '../load.mjs';
+import { projectGitEnv } from './git-env.mjs';
 
 function readJsonIfExists(path) {
   if (!existsSync(path)) return null;
@@ -145,7 +146,7 @@ function gitVisibleTopLevelEntries(rootDir) {
     const output = execFileSync(
       'git',
       ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
-      { cwd: rootDir, windowsHide: true },
+      { cwd: rootDir, env: projectGitEnv(), windowsHide: true },
     );
     return new Set(
       output.toString('utf8')
@@ -195,6 +196,7 @@ function inferBaseRef(rootDir) {
         {
           cwd: rootDir,
           encoding: 'utf8',
+          env: projectGitEnv(),
           windowsHide: true,
         },
       ).trim();

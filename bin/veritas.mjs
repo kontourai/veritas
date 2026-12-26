@@ -45,7 +45,7 @@ import {
 const MAIN_USAGE = `Usage:
   veritas plan [paths...] [--working-tree | --changed-from <ref> --changed-to <ref>] [--root <path>] [--json]
   veritas review --plan <path> --host-root <private-directory> --expires-at <ISO-date> [--root <path>] [--port <number>]
-  veritas init [--root <path>] [--project-name <name>] [--evidence-check <cmd>] [--template <name>] [--force]
+  veritas init [--root <path>] [--project-name <name>] [--evidence-check <cmd>] [--template <name>] [--force] [--no-agent-instructions] [--ignore-locally]
   veritas readiness [--check evidence|boundaries|coverage|config] [--root <path>] [--working-tree | --changed-from <ref> --changed-to <ref>] [--actor <id>] [--format feedback|json|trust-bundle] [--projection-output <path>]
   veritas explain <ruleId|workArea|filePath> [--file <path>] [--work-area <id>] [--json] [--root <path>]
   veritas attest bootstrap --actor <id> --approval-ref <ref> [--root <path>] [--non-interactive] [--valid-until-days <days>]
@@ -341,7 +341,7 @@ if (subcommand === '--version' || subcommand === '-V') {
   }
 } else if (subcommand === 'init') {
   if (args.some(isHelpToken)) {
-    writeStdout('Usage:\n  veritas init [--root <path>] [--project-name <name>] [--evidence-check <cmd>] [--template <name>] [--force] [--non-interactive]\n  veritas init --explore [--root <path>] [--project-name <name>] [--evidence-check <cmd>] [--output <path>]\n  veritas init --guided --answers <path> [--root <path>] [--project-name <name>] [--output <path>]\n  veritas init --apply --plan <path> [--root <path>] [--force]\n');
+    writeStdout('Usage:\n  veritas init [--root <path>] [--project-name <name>] [--evidence-check <cmd>] [--template <name>] [--force] [--non-interactive] [--no-agent-instructions] [--ignore-locally]\n  veritas init --explore [--root <path>] [--project-name <name>] [--evidence-check <cmd>] [--output <path>]\n  veritas init --guided --answers <path> [--root <path>] [--project-name <name>] [--output <path>]\n  veritas init --apply --plan <path> [--root <path>] [--force]\n');
   } else {
     runInitCli(args, { rootDir: cwd });
   }

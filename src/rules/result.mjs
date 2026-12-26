@@ -3,6 +3,7 @@ export function buildRuleResult(rule, exceptions = {}) {
     rule.enforcement ?? (rule.classification === 'hard-invariant' ? 'deny' : 'advisory');
   return {
     rule_id: rule.id,
+    ...(typeof rule.title === 'string' && rule.title.trim() !== '' ? { title: rule.title } : {}),
     classification: rule.classification,
     enforcementLevel: rule.enforcementLevel,
     enforcement,
