@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows semantic versioning for published package releases.
 
+## [1.12.5](https://github.com/kontourai/veritas/compare/v1.12.4...v1.12.5) (2026-12-26)
+
+
+### Fixes
+
+* **init:** map visible lockfiles and workspace inputs in new repositories ([#353](https://github.com/kontourai/veritas/issues/353)) ([d9cc6da](https://github.com/kontourai/veritas/commit/d9cc6da38ffdaab09f5205af82c3cd954c3cbc75))
+
 ## [1.12.4](https://github.com/kontourai/veritas/compare/v1.12.3...v1.12.4) (2026-12-09)
 
 
