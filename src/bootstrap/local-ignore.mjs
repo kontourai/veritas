@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { projectGitEnv } from './git-env.mjs';
 
@@ -45,24 +45,36 @@ function isOutputIgnored(rootDir) {
   throw refusal(rootDir, stderr.trim());
 }
 
-/** The nearest folder at or above `rootDir` that holds a `.git`, whether Git can use it or not. */
-function nearestMarkedDir(rootDir) {
+/** Every folder from `rootDir` up that holds a `.git`, whether Git can use it or not. */
+function markedDirs(rootDir) {
+  const found = [];
   for (let dir = rootDir; ; dir = dirname(dir)) {
-    if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) return dir;
-    if (dirname(dir) === dir) return null;
+    if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) found.push(dir);
+    if (dirname(dir) === dir) return found;
   }
 }
 
+function isEmptyDir(path) {
+  return lstatSync(path).isDirectory() && readdirSync(path).length === 0;
+}
+
 /**
- * Git walks past a damaged `.git` and answers for a repository further up, or for none. The entry
- * would then land in the wrong place, so the nearest `.git` has to be the one Git answers for.
+ * Git walks past a damaged `.git` and answers for a repository further up, or for none. In the
+ * first case the entry would land in the wrong place, so the nearest `.git` has to be the one Git
+ * answers for. In the second, only an empty `.git` above the project is no repository at all.
  */
 function assertNoSkippedRepository(rootDir, insideWorkTree) {
   const realRoot = realpathSync(rootDir);
-  const marked = nearestMarkedDir(realRoot);
-  const used = insideWorkTree ? resolve(realRoot, gitPath(rootDir, '--show-cdup')) : null;
-  if (marked !== null && marked !== used) {
-    throw refusal(rootDir, `Git does not use ${join(marked, '.git')}, so it is probably damaged. Repair or remove it first.`);
+  const marked = markedDirs(realRoot);
+  let skipped;
+  if (insideWorkTree) {
+    const used = resolve(realRoot, gitPath(rootDir, '--show-cdup'));
+    skipped = marked[0] === used ? undefined : marked[0];
+  } else {
+    skipped = marked.find((dir) => dir === realRoot || !isEmptyDir(join(dir, '.git')));
+  }
+  if (skipped !== undefined) {
+    throw refusal(rootDir, `Git does not use ${join(skipped, '.git')}, so it is probably damaged. Repair or remove it first.`);
   }
 }
 

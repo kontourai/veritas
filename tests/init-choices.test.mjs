@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -175,6 +175,46 @@ test('a damaged repository is refused, and the one around it stays as it is', (t
   git(inner, 'init', '-q');
   rmSync(join(inner, '.git/HEAD'));
   for (const rootDir of [inner, join(inner, 'packages/a')]) refuses(rootDir, LOCAL, /damaged/);
+  assert.equal(read(outer, '.git/info/exclude'), before);
+});
+
+/** A folder without Git, two levels below one with the `.git` that `mark` makes. */
+function belowMarker(t, mark) {
+  const home = tempDir(t, 'veritas-init-below-');
+  const rootDir = join(home, 'work/project');
+  mkdirSync(rootDir, { recursive: true });
+  mkdirSync(join(home, '.git'));
+  mark(join(home, '.git'));
+  return { home, rootDir };
+}
+
+test('an empty .git further up is no repository, so setup goes on without an ignore entry', (t) => {
+  const { home, rootDir } = belowMarker(t, () => {});
+  const { output } = succeeds(rootDir, LOCAL);
+  assert.equal(output.localIgnore, null);
+  assert.deepEqual(readdirSync(join(home, '.git')), []);
+});
+
+test('a damaged .git further up is refused by its path, also behind an empty one', (t) => {
+  const { home, rootDir } = belowMarker(t, (marker) => writeFileSync(join(marker, 'config'), '[core]\n'));
+  const named = (result) => assert.ok(result.stderr.includes(join(realpathSync(home), '.git')), result.stderr);
+  refuses(rootDir, LOCAL, /damaged/);
+  named(veritas(rootDir, LOCAL));
+  mkdirSync(join(home, 'work/.git'));
+  refuses(rootDir, LOCAL, /damaged/);
+  named(veritas(rootDir, LOCAL));
+});
+
+test('an empty .git is refused in the project itself, and where Git answers for a repository around it', (t) => {
+  const alone = tempDir(t, 'veritas-init-empty-');
+  mkdirSync(join(alone, '.git'));
+  refuses(alone, LOCAL, /damaged/);
+
+  const outer = initCommittedRepo(t, 'veritas-init-around-');
+  const before = read(outer, '.git/info/exclude');
+  mkdirSync(join(outer, 'inner/.git'), { recursive: true });
+  mkdirSync(join(outer, 'inner/project'));
+  for (const path of ['inner', 'inner/project']) refuses(join(outer, path), LOCAL, /damaged/);
   assert.equal(read(outer, '.git/info/exclude'), before);
 });
 
