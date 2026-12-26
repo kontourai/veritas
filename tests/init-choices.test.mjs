@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -130,9 +130,16 @@ test('a project inside a larger repository hides only its own output', (t) => {
 
 test('Git variables that name another repository are not followed', (t) => {
   const mine = initCommittedRepo(t, 'veritas-init-mine-');
+  mkdirSync(join(mine, 'domain'));
+  writeFileSync(join(mine, 'domain/prices.txt'), '12\n');
+  commitAll(mine, 'domain');
+  git(mine, 'branch', '-m', 'trade');
   const other = initCommittedRepo(t, 'veritas-init-other-');
+  git(other, 'branch', '-m', 'elsewhere');
   const before = read(other, '.git/info/exclude');
-  succeeds(mine, LOCAL, { GIT_DIR: join(other, '.git'), GIT_WORK_TREE: other });
+  const { output } = succeeds(mine, LOCAL, { GIT_DIR: join(other, '.git'), GIT_WORK_TREE: other });
+  assert.equal(output.repoInsights.baseRef, 'trade');
+  assert.match(read(mine, '.veritas/repo-map.json'), /"domain\//);
   assert.equal(read(other, '.git/info/exclude'), before);
   assert.match(read(mine, '.git/info/exclude'), /^\/\.kontourai\/$/m);
 });
@@ -154,6 +161,43 @@ test('a bare or broken repository is refused before anything is written', (t) =>
   const broken = tempDir(t, 'veritas-init-broken-');
   writeFileSync(join(broken, '.git'), `gitdir: ${join(broken, 'gone')}\n`);
   refuses(broken, LOCAL, /--ignore-locally/);
+});
+
+test('a damaged repository is refused, and the one around it stays as it is', (t) => {
+  const alone = initCommittedRepo(t, 'veritas-init-damaged-');
+  rmSync(join(alone, '.git/HEAD'));
+  refuses(alone, LOCAL, /damaged/);
+
+  const outer = initCommittedRepo(t, 'veritas-init-outer-');
+  const before = read(outer, '.git/info/exclude');
+  const inner = join(outer, 'inner');
+  mkdirSync(join(inner, 'packages/a'), { recursive: true });
+  git(inner, 'init', '-q');
+  rmSync(join(inner, '.git/HEAD'));
+  for (const rootDir of [inner, join(inner, 'packages/a')]) refuses(rootDir, LOCAL, /damaged/);
+  assert.equal(read(outer, '.git/info/exclude'), before);
+});
+
+test('a list that is a link to a shared file is left alone', { skip: process.platform === 'win32' }, (t) => {
+  const shared = join(tempDir(t, 'veritas-init-list-'), 'shared');
+  const link = (name, target, path) => {
+    const rootDir = initCommittedRepo(t, `veritas-init-${name}-`);
+    rmSync(join(rootDir, path), { recursive: true });
+    symlinkSync(target, join(rootDir, path));
+    return rootDir;
+  };
+  writeFileSync(shared, 'theirs\n');
+  const rootDir = link('link', shared, '.git/info/exclude');
+  refuses(rootDir, LOCAL, /link/);
+  assert.equal(readFileSync(shared, 'utf8'), 'theirs\n');
+  // Nothing has to be added here, so the link is no obstacle.
+  writeFileSync(shared, '.kontourai/\n');
+  succeeds(rootDir, LOCAL);
+  assert.equal(readFileSync(shared, 'utf8'), '.kontourai/\n');
+
+  const folder = tempDir(t, 'veritas-init-info-');
+  refuses(link('info', folder, '.git/info'), LOCAL, /link/);
+  assert.equal(existsSync(join(folder, 'exclude')), false);
 });
 
 test('outside a Git repository init writes no ignore entry', (t) => {
@@ -212,12 +256,13 @@ test('what the list already holds stays byte for byte', (t) => {
   }
 });
 
-test('init says so when a rule in .gitignore keeps the output visible', (t) => {
+for (const place of ['.gitignore', '.git/info/exclude']) test(`init says so when a rule in ${place} keeps the output visible`, (t) => {
   const rootDir = initCommittedRepo(t, 'veritas-init-negated-');
-  writeFileSync(join(rootDir, '.gitignore'), '!.kontourai/\n');
+  // In the list itself, only what stands below the entry can undo it.
+  writeFileSync(join(rootDir, place), place === '.gitignore' ? '!.kontourai/\n' : '/.kontourai/\n!.kontourai/\n');
   const first = succeeds(rootDir, LOCAL);
   assert.equal(first.output.localIgnore.ignored, false);
-  assert.match(first.stderr, /Warning: .*\.gitignore/);
+  assert.match(first.stderr, /Warning: Git still shows \.kontourai\/\. Generated output can be committed\./);
   succeeds(rootDir, [...LOCAL, '--force']);
   assert.equal(read(rootDir, '.git/info/exclude').match(/^\/\.kontourai\/$/gm).length, 1);
 });

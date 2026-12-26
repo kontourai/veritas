@@ -11,26 +11,27 @@ import { commitAll, initCommittedRepo, readJson } from './helpers.mjs';
 
 const RULE = 'required-veritas-artifacts';
 
-/** Every place that describes a `title` in the two schemas it was added to. */
+const STANDARDS = 'veritas-repo-standards.schema.json';
+const EVIDENCE = 'veritas-evidence.schema.json';
+
+/** The two places a title is allowed. 1.12.5 and older know neither. */
+const TITLED = {
+  [STANDARDS]: (schema) => schema.properties.rules.items.properties,
+  [EVIDENCE]: (schema) => schema.$defs.policyResult.properties,
+};
+
 function schemas({ withTitle }) {
   const ajv = new Ajv({ strict: false, allErrors: true });
   addFormats(ajv);
-  let removed = 0;
   for (const file of listShippedSchemaFiles()) {
     const schema = readJson(`../schemas/${file}`);
-    const visit = (node) => {
-      if (!node || typeof node !== 'object') return;
-      if (node.properties?.title?.description?.startsWith('A short name for people')) {
-        delete node.properties.title;
-        removed += 1;
-      }
-      Object.values(node).forEach(visit);
-    };
-    // 1.12.5 and older know no title, and refuse what they don't know.
-    if (!withTitle) visit(schema);
+    if (!withTitle && TITLED[file]) {
+      const properties = TITLED[file](schema);
+      assert.ok(properties.title, `${file} describes a title`);
+      delete properties.title;
+    }
     ajv.addSchema(schema, file);
   }
-  if (!withTitle) assert.equal(removed, 2);
   return (file, value) => {
     const validate = ajv.getSchema(file);
     return validate(value) ? [] : validate.errors.map(({ instancePath, message, params }) => `${instancePath} ${message} ${JSON.stringify(params)}`);
@@ -38,9 +39,6 @@ function schemas({ withTitle }) {
 }
 const NOW = schemas({ withTitle: true });
 const BEFORE = schemas({ withTitle: false });
-const STANDARDS = 'veritas-repo-standards.schema.json';
-const EVIDENCE = 'veritas-evidence.schema.json';
-
 /** The standards and the record of a new project whose rules are changed by `edit`. */
 async function project(t, edit = () => {}) {
   const rootDir = initCommittedRepo(t, 'veritas-rule-title-');

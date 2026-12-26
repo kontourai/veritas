@@ -1,28 +1,15 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { projectGitEnv } from './git-env.mjs';
 
 const OUTPUT_DIR = '.kontourai/';
 
-// Set by a Git hook or a wrapper, these name a repository other than the one around `rootDir`.
-const REPOSITORY_SELECTION = [
-  'GIT_DIR',
-  'GIT_WORK_TREE',
-  'GIT_IMPLICIT_WORK_TREE',
-  'GIT_COMMON_DIR',
-  'GIT_INDEX_FILE',
-  'GIT_OBJECT_DIRECTORY',
-  'GIT_NAMESPACE',
-  'GIT_PREFIX',
-];
-
 function runGit(rootDir, args) {
-  const env = { ...process.env, LC_ALL: 'C' };
-  for (const name of REPOSITORY_SELECTION) delete env[name];
   const result = spawnSync('git', ['-c', 'core.fsmonitor=false', ...args], {
     cwd: rootDir,
     encoding: 'utf8',
-    env,
+    env: { ...projectGitEnv(), LC_ALL: 'C' },
     windowsHide: true,
   });
   if (result.error) throw refusal(rootDir, `Git could not run: ${result.error.message}`);
@@ -58,6 +45,31 @@ function isOutputIgnored(rootDir) {
   throw refusal(rootDir, stderr.trim());
 }
 
+/** The nearest folder at or above `rootDir` that holds a `.git`, whether Git can use it or not. */
+function nearestMarkedDir(rootDir) {
+  for (let dir = rootDir; ; dir = dirname(dir)) {
+    if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) return dir;
+    if (dirname(dir) === dir) return null;
+  }
+}
+
+/**
+ * Git walks past a damaged `.git` and answers for a repository further up, or for none. The entry
+ * would then land in the wrong place, so the nearest `.git` has to be the one Git answers for.
+ */
+function assertNoSkippedRepository(rootDir, insideWorkTree) {
+  const realRoot = realpathSync(rootDir);
+  const marked = nearestMarkedDir(realRoot);
+  const used = insideWorkTree ? resolve(realRoot, gitPath(rootDir, '--show-cdup')) : null;
+  if (marked !== null && marked !== used) {
+    throw refusal(rootDir, `Git does not use ${join(marked, '.git')}, so it is probably damaged. Repair or remove it first.`);
+  }
+}
+
+function isLink(path) {
+  return lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+}
+
 /** `path/` as a pattern that matches only this folder, seen from the root of the worktree. */
 function anchoredPattern(prefix) {
   return `/${`${prefix}${OUTPUT_DIR}`.replace(/[\\*?[\]]/g, '\\$&')}`;
@@ -66,13 +78,15 @@ function anchoredPattern(prefix) {
 /**
  * Hides the generated output of the project at `rootDir` in the clone's own `info/exclude`. Git
  * never commits that file, and all worktrees of the clone share it. Nothing is added where the
- * output is ignored already. `ignored` is false when a rule in `.gitignore` shows it regardless.
+ * output is ignored already. `ignored` is false when another rule shows it regardless.
  *
  * Null outside a Git repository. Throws before it changes anything when it cannot tell where the
  * entry belongs or cannot write it.
  */
 export function ignoreOutputLocally(rootDir) {
-  if (!isInsideWorkTree(rootDir)) return null;
+  const insideWorkTree = isInsideWorkTree(rootDir);
+  assertNoSkippedRepository(rootDir, insideWorkTree);
+  if (!insideWorkTree) return null;
   const path = resolve(rootDir, gitPath(rootDir, '--git-path', 'info/exclude'));
   if (isOutputIgnored(rootDir)) return { path, addedEntries: [], ignored: true };
 
@@ -81,6 +95,9 @@ export function ignoreOutputLocally(rootDir) {
   const existing = existsSync(path) ? readFileSync(path, 'utf8') : '';
   if (existing.split(/\r?\n/).includes(entry)) return { path, addedEntries: [], ignored: false };
 
+  if (isLink(path) || isLink(dirname(path))) {
+    throw refusal(rootDir, `Its private ignore list ${path} is a link, so other repositories may use it too.`);
+  }
   const newline = existing.includes('\r\n') ? '\r\n' : '\n';
   const gap = existing === '' || existing.endsWith('\n') ? '' : newline;
   try {

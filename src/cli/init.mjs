@@ -114,7 +114,7 @@ export function runInitCli(argv = process.argv.slice(2), defaults = {}) {
     ...(options.noAgentInstructions ? { instructionTargets: [] } : {}),
   });
   if (result.localIgnore?.ignored === false) {
-    process.stderr.write('Warning: a rule in .gitignore keeps .kontourai/ visible to Git, so generated output can be committed.\n');
+    process.stderr.write('Warning: Git still shows .kontourai/. Generated output can be committed.\n');
   }
   if (options.nonInteractive) {
     result.attestation = writePendingAttestationMarker(rootDir, {
