@@ -86,6 +86,12 @@ flowchart LR
 
 The Surface boundary is one-way: Veritas may produce Surface-compatible trust state, but downstream systems should query Surface/readiness claims rather than import Veritas runtime modules. The detailed Veritas-to-Surface mapping lives in [Surface-Veritas Boundary](surface-veritas-boundary.md).
 
+## Human attestation in chat
+
+Readiness can recommend a [review in chat](../guides/attestation.md#approve-in-chat) when a baseline is missing, protected policy changes or an attestation expires. Checking readiness never opens a prompt or records approval.
+
+The optional stdio server fixes the repository at startup. It exposes a read-only status tool and, only with recording enabled and MCP form support, a separate request tool. The agent can propose field values. The host owns the editable form and must obtain the person's decision for each request. Veritas checks for explicit consent in the form response, compares the protected hashes and prior attestation again, then calls the existing attestation writer. The repository's approval reference policy still applies. Only connect a host trusted to pass through human decisions.
+
 ## Evidence And Readiness Lifecycle
 
 Git-confirmed deleted paths remain in readiness scope for Work Area classification,
