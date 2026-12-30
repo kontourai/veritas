@@ -55,6 +55,8 @@ Veritas can require a companion test change, check a forbidden pattern, or conne
 
 ## Optional capabilities
 
+Connect a chat host to the [Veritas MCP server](docs/reference/cli.md#mcp-server) to inspect readiness, findings, check outcomes, recommendations and attestation status. The server is read-only by default. Running checks and requesting human approval have separate permissions.
+
 Work-area boundaries, policy approval, external-tool evidence, feedback and recommendations support larger repositories. Add them when they solve a concrete problem; they are not prerequisites for understanding the basic loop.
 
 The [Governance Kit](docs/guides/governance-kit.md) distributes setup workflows, skills and hooks through Flow Agents. The standalone CLI works without that kit. Developers embedding evaluation can use `@kontourai/veritas/engine`; see [architecture](docs/architecture/developer-architecture.md).

@@ -52,14 +52,14 @@ const MAIN_USAGE = `Usage:
   veritas attest policy-change --actor <id> --approval-ref <ref> --message <text> [--root <path>] [--valid-until-days <days>]
   veritas attest recommendation <id> --accept|--reject --actor <id> [--approval-ref <ref>] [--message <text>] [--root <path>]
   veritas attest status|mcp [--root <path>]
+  veritas mcp [--root <path>] [--allow-run] [--allow-record]
   veritas claim init|list|add|edit|remove|scaffold|validate [--root <path>]
   veritas setup repo-hooks [--root <path>] [--force]
   veritas apply governance-blocks|package-scripts|ci-snippet|git-hook|runtime-hook|stop-hook|codex-hook|claude-code-pre-tool-use-hook [--root <path>] [--force]
   veritas plugin list [--root <path>]
   veritas feedback draft --evidence <path> [--authority-settings <path>] [--output <path>] [--force]
   veritas feedback observe [--session-log <path>] [--tool auto|codex|claude-code|none] [--evidence <path>] [--output <path>]
-  veritas feedback record --evidence <path> [--authority-settings <path>] [--output <path>] [--force] --accepted-without-major-rewrite <true|false> --required-followup <true|false> --reviewer-confidence <scale-entry|unknown> --time-to-green-minutes <number> --exception-count <number>
-  veritas feedback record --draft <path> [--authority-settings <path>] [--output <path>] [--force] --accepted-without-major-rewrite <true|false> --required-followup <true|false>
+  veritas feedback record (--evidence <path> | --draft <path>) [options]
   veritas feedback marker --scenario <path> --without-veritas-session-log <path> --with-veritas-session-log <path>
   veritas feedback marker-suite --suite <path>
   veritas feedback recommend [--root <path>] [--force] [--dry-run]
@@ -315,6 +315,22 @@ function selectScopedUsage(kind, fallback, scoped = {}) {
   return scoped[kind] ?? fallback;
 }
 
+async function runMcp(argv, attestationOnly = false) {
+  const flags = { '--root': ROOT, '--allow-record': FLAG };
+  if (!attestationOnly) flags['--allow-run'] = FLAG;
+  const error = validateTargetArgs(attestationOnly ? 'attest' : 'veritas', 'mcp', flags, argv);
+  if (error) throw new Error(error);
+  const { parseArgs } = await import('node:util');
+  const { values } = parseArgs({ args: argv, options: {
+    root: { type: 'string' }, 'allow-record': { type: 'boolean' }, 'allow-run': { type: 'boolean' },
+  } });
+  const { serveVeritas } = await import('../src/mcp/server.mjs');
+  await serveVeritas({
+    rootDir: resolve(cwd, values.root ?? '.'), version: packageManifest.version, attestationOnly,
+    allowRecord: values['allow-record'], allowRun: values['allow-run'],
+  });
+}
+
 const [subcommand, ...args] = process.argv.slice(2);
 const cwd = process.cwd();
 
@@ -327,6 +343,9 @@ if (subcommand === '--version' || subcommand === '-V') {
   writeStdout(`${packageManifest.version}\n`);
 } else if (!subcommand || isHelpToken(subcommand)) {
   writeStdout(MAIN_USAGE);
+} else if (subcommand === 'mcp') {
+  if (args.some(isHelpToken)) writeStdout('Usage:\n  veritas mcp [--root <path>] [--allow-run] [--allow-record]\n');
+  else await runMcp(args);
 } else if (subcommand === 'plan') {
   if (args.some(isHelpToken)) writeStdout('Usage:\n  veritas plan <path> [paths...] [--working-tree | --changed-from <ref> --changed-to <ref>] [--root <path>] [--json]\n');
   else {
@@ -351,14 +370,7 @@ if (subcommand === '--version' || subcommand === '-V') {
   if (!kind || isHelpToken(kind) || attestArgs.some(isHelpToken)) {
     writeStdout(ATTEST_USAGE);
   } else if (kind === 'mcp') {
-    const error = validateTargetArgs('attest', kind, { '--root': ROOT, '--allow-record': FLAG }, attestArgs);
-    if (error) throw new Error(error);
-    const { parseArgs } = await import('node:util');
-    const { values } = parseArgs({ args: attestArgs, options: {
-      root: { type: 'string' }, 'allow-record': { type: 'boolean' },
-    } });
-    const { serveAttestation } = await import('../src/attestations/mcp.mjs');
-    await serveAttestation(resolve(cwd, values.root ?? '.'), packageManifest.version, values['allow-record']);
+    await runMcp(attestArgs, true);
   } else if (kind === 'recommendation') {
     runRecommendationCli('decide', attestArgs, { rootDir: cwd });
   } else if (['bootstrap', 'policy-change', 'status'].includes(kind)) {
