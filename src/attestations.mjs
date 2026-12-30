@@ -707,6 +707,8 @@ function unboundRecordNote(recordIntegrity) {
     : '';
 }
 
+const CHAT_REVIEW = 'If connected, use veritas_request_attestation to ask the human authority to review and approve in chat. Otherwise, ';
+
 // The stop hook shows this to the agent at every turn end once an attestation
 // lapses, so it says plainly that renewal is a human authority's act.
 function renewalRemediation(validUntilDays) {
@@ -715,7 +717,7 @@ function renewalRemediation(validUntilDays) {
   const window = days
     ? `\`--valid-until-days ${days}\` keeps this attestation's ${days}-day validity window.`
     : 'Give <days> as a whole number of days, 1 or more; 90 is the default.';
-  return `A human authority must review the protected standards and run \`${command}\`. An agent must not run it: stop and ask a human authority. ${window}`;
+  return `${CHAT_REVIEW}a human authority must review the protected standards and run \`${command}\`. An agent must not run it: stop and ask a human authority. ${window}`;
 }
 
 export function buildAttestationPolicyResult(status) {
@@ -750,7 +752,8 @@ export function buildAttestationPolicyResult(status) {
           ? recordIntegrityRemediation(status)
           : entryError && nonRegularField(item.field)
             ? 'Restore each listed protected standards file as a regular file at its protected path, then recheck readiness.'
-            : 'Run `npx --no @kontourai/veritas attest policy-change --message <text> --actor <authority-id> --approval-ref <human-approval-reference>` after authority review.',
+            : (entryError || integrityFailed || status.state === 'broken-head' ? 'Run ' : CHAT_REVIEW + 'run ') +
+              '`npx --no @kontourai/veritas attest policy-change --message <text> --actor <authority-id> --approval-ref <human-approval-reference>` after authority review.',
       })),
     };
   }
@@ -769,7 +772,7 @@ export function buildAttestationPolicyResult(status) {
       findings: [{
         kind: 'missing-attestation',
         artifact: ATTESTATIONS_DIR,
-        remediation: 'Run `npx --no @kontourai/veritas attest bootstrap --actor <authority-id> --approval-ref <human-approval-reference> --non-interactive`.',
+        remediation: CHAT_REVIEW + 'run `npx --no @kontourai/veritas attest bootstrap --actor <authority-id> --approval-ref <human-approval-reference> --non-interactive`.',
       }],
     };
   }

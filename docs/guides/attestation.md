@@ -9,6 +9,34 @@ without that policy; the fragment's recorded `status` is not the derived verdict
 
 In Veritas, attestations protect the parts of the repo standards and repo map that define what good looks like, where boundaries are, and who or what can verify requirements. The goal is not to make humans approve every routine change. The goal is to keep the definition of good from changing without trusted authority.
 
+## Approve in chat
+
+When Veritas is connected to a trusted chat host, the agent can request a human review directly in the conversation. The host needs editable MCP form elicitation. The host controls how it displays the form and labels the submit button.
+
+1. Ask the agent to review the protected files and call `veritas_review_attestation`. A current approval with matching hashes needs no action.
+2. For an initial baseline, changed files or an expired approval, the agent can call `veritas_request_attestation`. It can suggest an actor ID, an existing approval reference, a reason and a number of days. The form starts with the previous validity period or 90 days for a new baseline. A renewal with unchanged files also gets a suggested reason.
+3. Check the repository, the three files and their hashes. Edit the proposed values. Use your own identity and a durable approval reference permitted by the repository. Keep secrets out of the form. Check the authorization box and submit to record your decision. Declining or cancelling leaves the files unchanged.
+4. Veritas rechecks the protected files and prior record, then applies the same approval reference policy as the CLI. Review and commit the new attestation and its HEAD together. Run readiness again.
+
+### Connect a chat host
+
+Configure a separate stdio server for each repository. The example starts the installed binary directly. Replace both paths with absolute paths on the machine running the host.
+
+```json
+{
+  "mcpServers": {
+    "veritas": {
+      "command": "/path/to/repository/node_modules/.bin/veritas",
+      "args": ["attest", "mcp", "--root", "/path/to/repository", "--allow-record"]
+    }
+  }
+}
+```
+
+Omit `--allow-record` for read-only access. Even with that flag, the request tool is available only when the host advertises MCP form elicitation. The server shares the repository name, relative paths, protected policy hashes, validity and reference requirements with the host. It omits the previous actor, notes and approval reference.
+
+Only enable recording when the host routes each form to a person. A client can fabricate its own answers. The server requires an explicit affirmative field with no default and rejects approval sent as a tool argument. Hosts limited to automatic approval or simple permission prompts cannot complete this form. Keep those connections read-only. The form does not authenticate identity or create an external approval artifact. Follow any repository requirement for personal CLI execution or separate evidence.
+
 ## Bootstrap Attestation
 
 After `veritas init`, review the generated standards and map, then record the first attestation:
@@ -127,12 +155,12 @@ Each attestation counts for readiness for a fixed number of days after it was re
 
 An expired attestation is stale authority: the approval it records has run out under the repository's own policy, even though the protected standards still match. Readiness fails closed on it, as it does on drift:
 
-- The feedback output reports `FAIL  policy-changes-require-attestation: Active attestation <id> expired at <validUntil>; readiness fails until an authority records a fresh attestation.`, then says that a human authority must run the command below and that an agent must not run it, and the process exits `1`. The stop hook shows this text to the agent at the end of every turn until the attestation is renewed.
+- The feedback output reports `FAIL  policy-changes-require-attestation: Active attestation <id> expired at <validUntil>; readiness fails until an authority records a fresh attestation.`, then offers the human review form in chat or the command below for a human authority, and the process exits `1`. The stop hook shows this text to the agent at the end of every turn until the attestation is renewed.
 - JSON output has `readiness.status: "fail"` and `readiness.verdict: "not-ready"`. In the trust bundle the readiness claim is `rejected` and the attestation currency claim is `stale`.
 
 `attest status` still reports `state: "current"` for an expired record whose hashes match, because the files did not drift. Read `expired` for the validity window.
 
-To clear it, a human authority reviews the protected standards, then records a fresh attestation. A `policy-change` attestation is accepted when nothing changed. Pass the expired attestation's `validUntilDays` again to keep a custom window; the readiness message names it:
+To clear it, a human authority reviews the protected standards, then records a fresh attestation [in chat](#approve-in-chat) or from the terminal. A `policy-change` attestation is accepted when nothing changed. Pass the expired attestation's `validUntilDays` again to keep a custom window; the readiness message names it:
 
 ```bash
 npx --no @kontourai/veritas attest policy-change \

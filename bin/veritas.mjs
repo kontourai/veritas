@@ -51,7 +51,7 @@ const MAIN_USAGE = `Usage:
   veritas attest bootstrap --actor <id> --approval-ref <ref> [--root <path>] [--non-interactive] [--valid-until-days <days>]
   veritas attest policy-change --actor <id> --approval-ref <ref> --message <text> [--root <path>] [--valid-until-days <days>]
   veritas attest recommendation <id> --accept|--reject --actor <id> [--approval-ref <ref>] [--message <text>] [--root <path>]
-  veritas attest status [--root <path>]
+  veritas attest status|mcp [--root <path>]
   veritas claim init|list|add|edit|remove|scaffold|validate [--root <path>]
   veritas setup repo-hooks [--root <path>] [--force]
   veritas apply governance-blocks|package-scripts|ci-snippet|git-hook|runtime-hook|stop-hook|codex-hook|claude-code-pre-tool-use-hook [--root <path>] [--force]
@@ -122,6 +122,7 @@ const ATTEST_USAGE = `Usage:
   veritas attest policy-change --actor <id> --approval-ref <ref> --message <text> [--root <path>] [--valid-until-days <days>]
   veritas attest recommendation <id> --accept|--reject --actor <id> [--approval-ref <ref>] [--message <text>] [--root <path>]
   veritas attest status [--root <path>]
+  veritas attest mcp [--root <path>] [--allow-record]
 `;
 
 const CLAIM_USAGE = `Usage:
@@ -349,6 +350,15 @@ if (subcommand === '--version' || subcommand === '-V') {
   const [kind, ...attestArgs] = args;
   if (!kind || isHelpToken(kind) || attestArgs.some(isHelpToken)) {
     writeStdout(ATTEST_USAGE);
+  } else if (kind === 'mcp') {
+    const error = validateTargetArgs('attest', kind, { '--root': ROOT, '--allow-record': FLAG }, attestArgs);
+    if (error) throw new Error(error);
+    const { parseArgs } = await import('node:util');
+    const { values } = parseArgs({ args: attestArgs, options: {
+      root: { type: 'string' }, 'allow-record': { type: 'boolean' },
+    } });
+    const { serveAttestation } = await import('../src/attestations/mcp.mjs');
+    await serveAttestation(resolve(cwd, values.root ?? '.'), packageManifest.version, values['allow-record']);
   } else if (kind === 'recommendation') {
     runRecommendationCli('decide', attestArgs, { rootDir: cwd });
   } else if (['bootstrap', 'policy-change', 'status'].includes(kind)) {
