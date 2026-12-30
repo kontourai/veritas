@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows semantic versioning for published package releases.
 
+## [1.14.0](https://github.com/kontourai/veritas/compare/v1.13.0...v1.14.0) (2026-12-30)
+
+
+### Features
+
+* expose readiness, findings, evidence and recommendations over MCP ([#360](https://github.com/kontourai/veritas/issues/360)) ([276233a](https://github.com/kontourai/veritas/commit/276233a82319b299c8463915daf7a2b8f3e84027))
+* request human attestation directly in chat through MCP forms ([#358](https://github.com/kontourai/veritas/issues/358)) ([d481f25](https://github.com/kontourai/veritas/commit/d481f25312d28b6255cf8e00fcf779d86b12d9d6))
+
 ## [1.13.0](https://github.com/kontourai/veritas/compare/v1.12.5...v1.13.0) (2026-12-26)
 
 
