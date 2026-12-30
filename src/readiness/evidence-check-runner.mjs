@@ -220,15 +220,17 @@ export async function runEvidenceCheckPlan({
   process.once('SIGINT', onSignal);
   process.once('SIGTERM', onSignal);
   try {
+    runtime.signal?.throwIfAborted();
     const outcome = await runEvidenceChecks({
       evidenceChecks: executionEvidenceChecks,
       requiredEvidenceCheckIds,
       rootDir,
-      signal: controller.signal,
+      signal: runtime.signal ? AbortSignal.any([controller.signal, runtime.signal]) : controller.signal,
       onOutput: runtime.onEvidenceCheckOutput,
       onPhase: runtime.onReadinessPhase,
       evidenceCheckTimeoutMs,
     });
+    runtime.signal?.throwIfAborted();
     return outcome;
   } finally {
     process.off('SIGINT', onSignal);

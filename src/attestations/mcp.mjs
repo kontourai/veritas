@@ -1,6 +1,3 @@
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { fields, reviewState, recordReview, safeMessage, validateFields } from './review.mjs';
 
 const statusTool = {
@@ -58,13 +55,10 @@ function approvalForm(review, draft) {
   };
 }
 
-export async function serveAttestation(rootDir, version, allowRecord = false) {
-  const server = new Server({ name: 'veritas-attestation', version }, { capabilities: { tools: {} } });
+export function attestationTools(server, rootDir, allowRecord) {
   const canRequest = () => allowRecord && Boolean(server.getClientCapabilities()?.elicitation?.form);
-  server.setRequestHandler(ListToolsRequestSchema, () => ({
-    tools: canRequest() ? [statusTool, requestTool] : [statusTool],
-  }));
-  server.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal, requestId }) => {
+  const list = () => canRequest() ? [statusTool, requestTool] : [statusTool];
+  async function call(params, { signal, requestId }) {
     try {
       const draft = params.arguments ?? {};
       const { reviewId, ...data } = reviewState(rootDir);
@@ -95,6 +89,6 @@ export async function serveAttestation(rootDir, version, allowRecord = false) {
       return { isError: true, content: text(safeMessage(error)) };
     }
     return { isError: true, content: text('Unknown tool, invalid arguments or human confirmation unavailable.') };
-  });
-  await server.connect(new StdioServerTransport());
+  }
+  return { list, call };
 }

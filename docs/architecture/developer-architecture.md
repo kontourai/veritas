@@ -86,6 +86,12 @@ flowchart LR
 
 The Surface boundary is one-way: Veritas may produce Surface-compatible trust state, but downstream systems should query Surface/readiness claims rather than import Veritas runtime modules. The detailed Veritas-to-Surface mapping lives in [Surface-Veritas Boundary](surface-veritas-boundary.md).
 
+## Governance tools in chat
+
+The [stdio server](../reference/cli.md#mcp-server) registers inspection tools for a single repository. Saved readiness, findings and checks share a report reader. It resolves a run ID from local history or an explicit request, limits the evidence directory to the checkout, validates the evidence schema and returns selected fields. The reported scope and timestamp describe the recorded evaluation. They cannot establish that the checkout still matches it. Standards recommendations come from the separate recommendation store.
+
+Execution is an independent opt-in. The server passes the selected scope to `runMergeReadiness`, allows one run at a time per connection and forwards cancellation to the evidence runners. The fresh result uses the live readiness state. Saved reports reconstruct required checks using the same compatibility rules as other evidence readers.
+
 ## Human attestation in chat
 
 Readiness can recommend a [review in chat](../guides/attestation.md#approve-in-chat) when a baseline is missing, protected policy changes or an attestation expires. Checking readiness never opens a prompt or records approval.

@@ -2,7 +2,7 @@
 
 This page documents the CLI surface that currently ships in this repo.
 
-The primary CLI includes `plan` and the existing verbs: `init`, `readiness`, `explain`, `attest`, `claim`, `recommendation`, `feedback`, `setup`, `plugin`, `integrations`. Most commands print JSON to stdout. The developer- and agent-facing readiness feedback path prints lint-style text by default; use `--format json` when you need machine-readable orchestration output.
+The primary CLI includes `plan`, `mcp` and the existing verbs: `init`, `readiness`, `explain`, `attest`, `claim`, `recommendation`, `feedback`, `setup`, `plugin`, `integrations`. Most commands print JSON to stdout. The developer- and agent-facing readiness feedback path prints lint-style text by default; use `--format json` when you need machine-readable orchestration output.
 
 ## Entry Points
 
@@ -20,6 +20,41 @@ The convenience `veritas-report` binary defaults to repo-local starter paths:
 
 - `.veritas/repo-map.json`
 - `.veritas/repo-standards/default.repo-standards.json`
+
+## MCP server
+
+Use one stdio connection per checkout. This example runs the installed package with Node and only grants inspection. Replace the two absolute paths with paths on the machine running the host.
+
+```json
+{
+  "mcpServers": {
+    "veritas": {
+      "command": "node",
+      "args": ["/path/to/repo/node_modules/@kontourai/veritas/bin/veritas.mjs", "mcp", "--root", "/path/to/repo"]
+    }
+  }
+}
+```
+
+From the checkout, the equivalent launch command is `npx --no @kontourai/veritas mcp`. The root defaults to the server's working directory. Use separate connections to keep repositories and permissions distinct.
+
+| Tool | Result | Inputs |
+| --- | --- | --- |
+| `veritas_readiness` | Saved verdict, timestamp, scope and finding counts | Optional `runId` |
+| `veritas_findings` | Policy findings, affected files, remediation, check failures and other guidance | Optional `runId` and `severity` of `FAIL`, `WARN` or `INFO` |
+| `veritas_evidence` | Required and selected checks, outcomes, exit codes and durations | Optional `runId` and `checkId` |
+| `veritas_recommendations` | Saved standards proposals, rationale, proposed level or area and up to ten supporting run IDs | Optional `id` and `status` of `proposed`, `accepted`, `rejected` or `all` |
+| `veritas_review_attestation` | Current policy hashes and approval status | None |
+| `veritas_run_readiness` | Runs configured checks and writes the usual readiness artifacts | Requires `--allow-run`. Defaults to the working tree. Provide both `changedFrom` and `changedTo` for a Git range. |
+| `veritas_request_attestation` | Asks a person to review and authorize a record | Requires `--allow-record` and editable MCP forms. See [Approve in chat](../guides/attestation.md#approve-in-chat). |
+
+For example, ask the agent to find the last readiness failure, inspect the failed checks and explain which files need attention. Have it reuse the returned `runId` for follow-up calls. Saved inspection defaults to the last entry in local run history. It does not recheck current files. A missing or unreadable result is an error. An empty scope leaves change-specific requirements unevaluated.
+
+Findings, evidence and recommendations accept `offset` and `limit` (20 by default, up to 50). Continue at `nextOffset` until it is null. Recommendations default to proposed, or any status when looking up an exact ID. The server cannot accept or reject proposals. Inspection returns summaries, omitting raw check output and decision records. Repository paths and finding text are visible to the host. Treat them as repository data.
+
+Append `--allow-run` only for trusted repositories and hosts. Checks can execute repository-defined commands and contact other services. A host can invoke them without an additional prompt. Callers cannot override the command, skip checks or choose an output path. The evidence directory must stay inside the checkout. For a branch review, use a pair such as `origin/main` and `HEAD` in the checkout under review. The range selects the changed files while the checks run in the working directory.
+
+Append `--allow-record` independently to enable the human attestation workflow. Use `attest mcp` if you want to share only attestation tools.
 
 ## Core Workflow
 
