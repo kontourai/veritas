@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@kontourai/survey": "8.2.0"
+    "@kontourai/survey": "9.2.1"
   }
 }

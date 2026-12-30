@@ -95,7 +95,7 @@
     "check:no-flow-agents-dep": "node scripts/check-no-flow-agents-dep.mjs"
   },
   "dependencies": {
-    "@kontourai/plumb": "0.2.0",
+    "@kontourai/plumb": "0.3.5",
     "@kontourai/surface": "^6.2.1",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "ajv": "^8.17.1",
@@ -113,7 +113,7 @@
     }
   },
   "devDependencies": {
-    "@kontourai/survey": "9.0.0",
+    "@kontourai/survey": "9.2.1",
     "oxlint": "1.93.0"
   }
 }
